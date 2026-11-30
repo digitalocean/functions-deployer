@@ -52,7 +52,7 @@ jobs:
           "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=npm:registry.npmjs.org" | jq -r .value)
         echo "OIDC claims:"
         node -e "console.log(Buffer.from(process.argv[1].split('.')[1], 'base64url').toString())" "$ID_TOKEN" \
-          | jq '{repository, repository_owner, workflow_ref, job_workflow_ref, environment, ref, event_name}'
+          | jq .
         echo "Token exchange response:"
         curl -sS -X POST -H "Authorization: Bearer ${ID_TOKEN}" \
           "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/@digitalocean%2ffunctions-deployer" \
