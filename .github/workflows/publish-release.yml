@@ -4,7 +4,6 @@ on:
     types: [published]
   workflow_dispatch:
 permissions:
-  id-token: write
   contents: read
 jobs:
   publish:
@@ -21,23 +20,14 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
-    - name: Remove setup-node's placeholder npm auth token
-      # setup-node v6 exports a dummy NODE_AUTH_TOKEN and writes
-      # "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" to .npmrc.
-      # npm then treats auth as already configured and never performs the
-      # OIDC exchange, so trusted publishing fails with E404.
-      # See https://github.com/actions/setup-node/issues/1551
-      run: |
-        if [ -n "${NPM_CONFIG_USERCONFIG:-}" ] && [ -f "$NPM_CONFIG_USERCONFIG" ]; then
-          sed -i '/_authToken/d' "$NPM_CONFIG_USERCONFIG"
-          cat "$NPM_CONFIG_USERCONFIG"
-        fi
-
     - name: Publish NPM Package
       run: npm publish --access public
       env:
-        # Make sure the placeholder value cannot be picked up.
-        NODE_AUTH_TOKEN: ''
+        # Granular access token (read+write, 2FA bypass) scoped to the
+        # @digitalocean package. Direct publish via bypass-2FA tokens works
+        # until npm removes it (targeted January 2027); migrate to trusted
+        # publishing or stage-only tokens before then.
+        NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
     - name: Configure AWS credentials for profile 'do'
       run: |
