@@ -6,7 +6,7 @@ setup_file() {
 }
 
 teardown_file() {
-	delete_package "test-errors"
+	$DOCTL sls undeploy test-errors
 }
 
 @test "deploying project using clashing resource identifiers" {
