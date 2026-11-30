@@ -3,6 +3,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      diagnose_only:
+        description: 'Run OIDC diagnostics without publishing or uploading'
+        type: boolean
+        default: false
 permissions:
   id-token: write
   contents: read
@@ -54,12 +59,14 @@ jobs:
           | jq 'if .token then .token = "REDACTED" else . end'
 
     - name: Publish NPM Package
+      if: ${{ !inputs.diagnose_only }}
       run: npm publish --access public --loglevel verbose
       env:
         # Make sure the placeholder value cannot be picked up.
         NODE_AUTH_TOKEN: ''
 
     - name: Configure AWS credentials for profile 'do'
+      if: ${{ !inputs.diagnose_only }}
       run: |
         aws --profile do configure set aws_access_key_id ${{ secrets.AWS_ACCESS_KEY_ID }}
         aws --profile do configure set aws_secret_access_key ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -68,7 +75,9 @@ jobs:
         aws --profile do configure list   
       
     - name: Build and upload dosls
+      if: ${{ !inputs.diagnose_only }}
       run: ./scripts/packageDosls.sh
 
     - name: Build and upload sandbox plugin
+      if: ${{ !inputs.diagnose_only }}
       run: ./scripts/packageSandbox.sh
