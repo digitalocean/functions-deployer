@@ -3,13 +3,7 @@ on:
   release:
     types: [published]
   workflow_dispatch:
-    inputs:
-      diagnose_only:
-        description: 'Run OIDC diagnostics without publishing or uploading'
-        type: boolean
-        default: false
 permissions:
-  id-token: write
   contents: read
 jobs:
   publish:
@@ -26,47 +20,16 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
-    - name: Remove setup-node's placeholder npm auth token
-      # setup-node v6 exports a dummy NODE_AUTH_TOKEN and writes
-      # "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" to .npmrc.
-      # npm then treats auth as already configured and never performs the
-      # OIDC exchange, so trusted publishing fails with E404.
-      # See https://github.com/actions/setup-node/issues/1551
-      run: |
-        if [ -n "${NPM_CONFIG_USERCONFIG:-}" ] && [ -f "$NPM_CONFIG_USERCONFIG" ]; then
-          sed -i '/_authToken/d' "$NPM_CONFIG_USERCONFIG"
-          cat "$NPM_CONFIG_USERCONFIG"
-        fi
-
-    - name: Diagnose npm trusted publishing
-      # Temporary diagnostics: surfaces the OIDC claims npm presents and the
-      # registry's token-exchange response so any mismatch with the Trusted
-      # Publisher settings on npmjs.com is visible in the job log.
-      run: |
-        set -euo pipefail
-        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
-          echo "::error::GitHub OIDC environment variables are missing (id-token: write not granted)"
-          exit 1
-        fi
-        ID_TOKEN=$(curl -sS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
-          "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=npm:registry.npmjs.org" | jq -r .value)
-        echo "OIDC claims:"
-        node -e "console.log(Buffer.from(process.argv[1].split('.')[1], 'base64url').toString())" "$ID_TOKEN" \
-          | jq .
-        echo "Token exchange response:"
-        curl -sS -X POST -H "Authorization: Bearer ${ID_TOKEN}" \
-          "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/@digitalocean%2ffunctions-deployer" \
-          | jq 'if .token then .token = "REDACTED" else . end'
-
     - name: Publish NPM Package
-      if: ${{ !inputs.diagnose_only }}
-      run: npm publish --access public --loglevel verbose
+      run: npm publish --access public
       env:
-        # Make sure the placeholder value cannot be picked up.
-        NODE_AUTH_TOKEN: ''
+        # Granular access token (read+write, 2FA bypass) scoped to the
+        # @digitalocean package. Direct publish via bypass-2FA tokens works
+        # until npm removes it (targeted January 2027); migrate to trusted
+        # publishing or stage-only tokens before then.
+        NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
     - name: Configure AWS credentials for profile 'do'
-      if: ${{ !inputs.diagnose_only }}
       run: |
         aws --profile do configure set aws_access_key_id ${{ secrets.AWS_ACCESS_KEY_ID }}
         aws --profile do configure set aws_secret_access_key ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -75,9 +38,7 @@ jobs:
         aws --profile do configure list   
       
     - name: Build and upload dosls
-      if: ${{ !inputs.diagnose_only }}
       run: ./scripts/packageDosls.sh
 
     - name: Build and upload sandbox plugin
-      if: ${{ !inputs.diagnose_only }}
       run: ./scripts/packageSandbox.sh
